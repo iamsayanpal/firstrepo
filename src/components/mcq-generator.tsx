@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { HelpCircle, Loader2, CheckCircle2, XCircle, ChevronRight } from "lucide-react";
+import { HelpCircle, Loader2, CheckCircle2, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,6 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 import { createMCQsFromContent, type CreateMCQsFromContentOutput } from "@/ai/flows/create-mcqs-from-content";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { Label } from "@/components/ui/label";
 
 const formSchema = z.object({
   content: z.string().min(50, "Please enter at least 50 characters."),
@@ -60,13 +61,21 @@ export default function McqGenerator() {
     try {
       const result = await createMCQsFromContent(values);
       setMcqs(result.mcqs);
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
-      toast({
-        title: "Error",
-        description: "Failed to generate MCQs. Please try again.",
-        variant: "destructive",
-      });
+      if (error.message && error.message.includes("503 Service Unavailable")) {
+        toast({
+          title: "Service Overloaded",
+          description: "The AI model is currently busy. Please try again in a few moments.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to generate MCQs. Please try again.",
+          variant: "destructive",
+        });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -152,29 +161,32 @@ export default function McqGenerator() {
           <Separator className="my-4" />
           <div className="w-full space-y-4">
             <h3 className="font-semibold text-lg">Generated Quiz:</h3>
-            {mcqs.map((mcq, qIndex) => (
-              <div key={qIndex} className="rounded-lg border p-4">
-                <div className="flex items-start justify-between">
-                  <p className="font-medium mb-2">{qIndex + 1}. {mcq.question}</p>
-                  {results && (
-                     results[qIndex] ? <CheckCircle2 className="h-5 w-5 text-green-500"/> : <XCircle className="h-5 w-5 text-destructive"/>
-                  )}
+            <RadioGroup onValueChange={(value) => {
+              const [qIndex, answer] = value.split('||');
+              handleAnswerChange(Number(qIndex), answer);
+            }}>
+              {mcqs.map((mcq, qIndex) => (
+                <div key={qIndex} className="rounded-lg border p-4">
+                  <div className="flex items-start justify-between">
+                    <p className="font-medium mb-2">{qIndex + 1}. {mcq.question}</p>
+                    {results && (
+                        results[qIndex] ? <CheckCircle2 className="h-5 w-5 text-green-500"/> : <XCircle className="h-5 w-5 text-destructive"/>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {mcq.options.map((option, oIndex) => (
+                      <div key={oIndex} className={cn("flex items-center space-x-3 space-y-0 rounded-md border p-3 transition-colors", 
+                        results && mcq.answer === option && "border-green-500 bg-green-500/10",
+                        results && userAnswers[qIndex] === option && mcq.answer !== option && "border-destructive bg-destructive/10"
+                      )}>
+                        <RadioGroupItem value={`${qIndex}||${option}`} id={`q${qIndex}o${oIndex}`} />
+                        <Label htmlFor={`q${qIndex}o${oIndex}`} className="font-normal">{option}</Label>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <RadioGroup onValueChange={(value) => handleAnswerChange(qIndex, value)} value={userAnswers[qIndex]} className="space-y-2">
-                  {mcq.options.map((option, oIndex) => (
-                    <FormItem key={oIndex} className={cn("flex items-center space-x-3 space-y-0 rounded-md border p-3 transition-colors", 
-                      results && mcq.answer === option && "border-green-500 bg-green-500/10",
-                      results && userAnswers[qIndex] === option && mcq.answer !== option && "border-destructive bg-destructive/10"
-                    )}>
-                      <FormControl>
-                        <RadioGroupItem />
-                      </FormControl>
-                      <FormLabel className="font-normal">{option}</FormLabel>
-                    </FormItem>
-                  ))}
-                </RadioGroup>
-              </div>
-            ))}
+              ))}
+            </RadioGroup>
             <Button onClick={checkAnswers} className="w-full bg-accent hover:bg-accent/90">
               Check Answers
             </Button>
